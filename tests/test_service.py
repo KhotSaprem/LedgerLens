@@ -21,6 +21,24 @@ from service import tasks
 from service.tasks import run
 
 
+def test_optional_narrative(client, monkeypatch):
+    from service import narrative
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert not client.get("/api/session").json()["narrative_enabled"]
+    assert client.post("/api/narrative").json()["source"] == "rules"
+    monkeypatch.setenv("GEMINI_API_KEY", "test-placeholder")
+    monkeypatch.setenv("GEMINI_MODEL", "fixture-model")
+    monkeypatch.setenv("BROKER_URL", "redis://unused")
+
+    def offline(*args, **kwargs):
+        raise narrative.redis.ConnectionError()
+
+    monkeypatch.setattr(narrative.redis.Redis, "from_url", offline)
+    assert client.get("/api/session").json()["narrative_enabled"]
+    assert client.post("/api/narrative").json()["source"] == "rules"
+
+
 @pytest.fixture
 def client(monkeypatch):
     Base.metadata.create_all(engine)
@@ -60,6 +78,12 @@ def test_full_flow(client):
         "completed",
     ]
     assert "15,Expected" in c.get("/api/rejections/" + jid).text
+    assert c.get("/api/quality").json() == [
+        {
+            "reason": "Expected a nonnegative amount with up to two decimals",
+            "records": "1",
+        }
+    ]
     a = c.get("/api/analytics").json()
     assert (
         float(a["income"]) == 1800

@@ -10,6 +10,8 @@ x-app: &app
   environment:
     DATABASE_URL: postgresql+psycopg2://ledger:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db/ledger
     BROKER_URL: redis://redis:6379/0
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-}
     COOKIE_SECURE: ${COOKIE_SECURE:-1}
     MAX_BYTES: ${MAX_BYTES:-5242880}
     MAX_ROWS: ${MAX_ROWS:-50000}

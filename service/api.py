@@ -11,9 +11,10 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, Request, Response, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from .analytics import analyze
+from . import narrative
 from .db import Base, engine, Session, Workspace, Transaction as T, Job, Rejection, now
 from .etl import SOURCES, TEMPLATES, MAX_BYTES, demo_data
 from .tasks import process
@@ -61,7 +62,20 @@ def session(request: Request, response: Response):
                 secure=os.getenv("COOKIE_SECURE", "1") == "1",
                 max_age=86400,
             )
-    return {"retention_hours": 24}
+    return {"retention_hours": 24, "narrative_enabled": narrative.enabled()}
+
+
+@app.post("/api/narrative")
+def describe(
+    request: Request,
+    currency: Literal["INR", "USD", "GBP", "EUR"] = "INR",
+    start: date = None,
+    end: date = None,
+):
+    if start and end and start > end:
+        raise HTTPException(422, "Invalid date range")
+    with Session() as db:
+        return narrative.summarize(db, scope(db, request), currency, start, end)
 
 
 @app.get("/api/health")
@@ -225,6 +239,20 @@ def download(rows, name):
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
+
+
+@app.get("/api/quality")
+def quality(request: Request):
+    with Session() as db:
+        ws = scope(db, request)
+        rows = (
+            db.query(Rejection.reason, func.count(Rejection.id))
+            .join(Job, Job.id == Rejection.job)
+            .filter(Job.workspace == ws)
+            .group_by(Rejection.reason)
+            .order_by(func.count(Rejection.id).desc(), Rejection.reason)
+        )
+        return [{"reason": reason, "records": str(count)} for reason, count in rows]
 
 
 @app.get("/api/rejections/{job_id}")

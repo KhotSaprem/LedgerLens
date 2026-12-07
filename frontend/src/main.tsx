@@ -91,7 +91,38 @@ function Table({ rows, columns }: { rows: Row[]; columns: string[] }) {
     <p>No matching records.</p>
   );
 }
+function Narrative({ query }: { query: string }) {
+  const [message, setMessage] = useState(""),
+    [pending, setPending] = useState(false);
+  async function generate() {
+    setPending(true);
+    try {
+      const data = await api<{ source: string; summary: string }>(
+        "narrative?" + query,
+        { method: "POST" },
+      );
+      setMessage(data.source + " · " + data.summary);
+    } catch (e) {
+      setMessage((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <section>
+      <h2>Optional narrative</h2>
+      <p>Send only this view’s revenue, expenses, net and volume to Gemini.</p>
+      <button disabled={pending} onClick={generate}>
+        {pending ? "Generating…" : "Send totals and summarize"}
+      </button>
+      <p role="status">{message}</p>
+    </section>
+  );
+}
 function App() {
+  const [narrativeEnabled, enableNarrative] = useState(false);
+  const [issues, setIssues] = useState<Row[]>([]);
+  const [preview, setPreview] = useState("");
   const [screen, show] = useState(0),
     [jobs, setJobs] = useState<Job[]>([]),
     [currency, C] = useState("INR"),
@@ -117,6 +148,35 @@ function App() {
     [timedOut, timeout] = useState(false),
     [resetting, confirmReset] = useState(false);
   const bump = () => refresh((n) => n + 1);
+  useEffect(() => {
+    setPreview("");
+    if (!file) return;
+    let current = true;
+    file
+      .slice(0, 4096)
+      .text()
+      .then((s) => {
+        if (current) setPreview(s.split(/\r?\n/).slice(0, 5).join("\n"));
+      })
+      .catch(() => {
+        if (current) setPreview("Preview unavailable.");
+      });
+    return () => {
+      current = false;
+    };
+  }, [file]);
+  useEffect(() => {
+    if (!ready || screen !== 3) return;
+    let current = true;
+    api<Row[]>("quality")
+      .then((data) => {
+        if (current) setIssues(data);
+      })
+      .catch((e) => current && err(e.message));
+    return () => {
+      current = false;
+    };
+  }, [ready, screen, revision]);
   const query = new URLSearchParams({
     currency,
     ...(start ? { start } : {}),
@@ -127,8 +187,11 @@ function App() {
     "&" +
     new URLSearchParams({ q: search, page: String(page), ref_id: ref });
   useEffect(() => {
-    api("session")
-      .then(() => init(true))
+    api<{ narrative_enabled: boolean }>("session")
+      .then((data) => {
+        enableNarrative(data.narrative_enabled);
+        init(true);
+      })
       .catch((e) => err(e.message));
   }, []);
   useEffect(() => {
@@ -435,6 +498,9 @@ function App() {
                   {summary.volume} transactions · {findings.length} findings
                 </h2>
                 {findings.slice(0, 3).map(finding)}
+                {narrativeEnabled && (
+                  <Narrative key={query + revision} query={query} />
+                )}
               </>
             ) : (
               <p>Loading summary…</p>
@@ -466,6 +532,14 @@ function App() {
                     onChange={(e) => F(e.target.files?.[0] ?? null)}
                   />
                 </label>
+                {file && (
+                  <details open>
+                    <summary>File preview · {file.name}</summary>
+                    <pre className="overflow-auto text-sm p-3 bg-slate-50">
+                      {preview}
+                    </pre>
+                  </details>
+                )}
                 <button
                   className="primary"
                   disabled={!ready || busy || !file}
@@ -511,6 +585,9 @@ function App() {
           {screen === 3 && (
             <section>
               <h2>Import quality</h2>
+              {issues.length > 0 && (
+                <Table rows={issues} columns={["reason", "records"]} />
+              )}
               <p>
                 Accepted / input rows ·{" "}
                 {metrics("input")

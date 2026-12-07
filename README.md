@@ -34,7 +34,7 @@ Install backend dependencies with `python -m pip install -r requirements.txt`. R
 
 ## Configuration and hosting
 
-See [.env.example](.env.example) and [deployment instructions](deploy/README.md). The persistent store is PostgreSQL. The Redis queue and result data stay inside the Compose network. Public demo workspaces expire after 24 hours. Only use synthetic financial data. Core processing requires no model credentials. Optional Gemini narrative enrichment is omitted in this release.
+See [.env.example](.env.example) and [deployment instructions](deploy/README.md). The persistent store is PostgreSQL. The Redis queue and result data stay inside the Compose network. Public demo workspaces expire after 24 hours. Only use synthetic financial data. Core processing requires no model credentials. For optional Gemini summaries, set GEMINI_API_KEY and GEMINI_MODEL on the operator host. The dashboard asks the viewer before sending four aggregate values. Requests are bounded to one per workspace per minute, and unavailability returns the deterministic summary.
 
 Full-stack public URL: pending host deployment. The [earlier browser prototype](https://ledgerlens-khotsaprem.smoothcrumb5.chatgpt.site) processes files in the tab. The production Compose entry point is the React application in frontend/.
 
