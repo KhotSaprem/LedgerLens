@@ -1,0 +1,7 @@
+txn_id,account_id,date,merchant,amount,currency,direction,status
+001,operating,2026-12-01,North Studio,12500.00,INR,credit,success
+002,operating,02-12-2026,Paper Supply,1850.50,INR,debit,success
+002,operating,02-12-2026,Paper Supply,1850.50,INR,debit,success
+003,export,2026/12/02,Coast Studio,400.00,USD,credit,success
+004,operating,2026-12-03,Print Works,900.00,INR,debit,pending
+005,operating,2026-12-03,City Couriers,unknown,INR,debit,success
