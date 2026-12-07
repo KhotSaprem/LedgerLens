@@ -1,9 +1,43 @@
 # LedgerLens
 
-Run locally with Python 3.10+ using `python app.py`. Open http://127.0.0.1:8000 and choose **Try sample** or upload a UTF-8 CSV matching sample.csv. Run checks with `python -m unittest -v`.
+LedgerLens is a transaction reconciliation and decision-support application for the **Industries** vertical. Finance managers, operations analysts and small business owners can combine bank, sales and expense exports in a temporary workspace, inspect bad rows and investigate unusual spending. All six screens use same-origin API responses.
 
-This first slice stores each browser workspace in SQLite. A random HTTP-only cookie identifies the workspace. The optional LEDGER_DB environment variable sets the database path.
+## Run locally
 
-Use positive amounts (up to two decimal places) and credit/debit directions. Supported currencies are INR, USD, GBP and EUR. Only success contributes to cash flow. Pending and failed records are retained. Dates accept YYYY-MM-DD, YYYY/MM/DD and DD-MM-YYYY. Within each workspace, account and transaction reference identify a payment. Conflicting values are rejected. An exact file replay returns its original receipt. Uploads allow 5 MiB and 50,000 records.
+With Docker Engine, the Compose plugin and OpenSSL installed, run `sh deploy/deploy.sh` from a checkout. Open http://127.0.0.1:8080 and choose **Explore Demo**. The script initializes a random database password on first use. Windows users can use a Linux shell with Docker integration.
 
-The synthetic sample loads four transactions, skips one duplicate and rejects one malformed amount. Net cash flow is INR 10,649.50 and USD 400.00.
+```mermaid
+flowchart LR
+ Browser --> Nginx
+ Nginx --> React[React assets]
+ Nginx --> API[FastAPI]
+ API --> DB[(PostgreSQL)]
+ API --> Redis
+ Redis --> Worker[Celery worker]
+ Worker --> ETL[Pandas and decimal normalization]
+ ETL --> DB
+```
+
+## Workflow and rules
+
+Choose bank, sales or expenses in Data Ingestion Studio and download its template. Use UTF-8 CSV. Supply a positive or zero magnitude and use direction to express cash movement. Sales default to credit and expenses to debit. Bank files require direction. Supported currencies are INR, USD, EUR and GBP. Dates accept YYYY-MM-DD, DD-MM-YYYY or YYYY/MM/DD. Success, paid, completed and settled contribute to totals. Failed and pending transactions remain searchable. Each reference is unique within workspace, source and account. Repeated file bytes within a source return the original job. A conflicting reference becomes a rejection.
+
+Queued jobs move through extraction, validation, transformation, enrichment, loading and analysis. Job history retains stage timestamps. Normalized decimal amounts, transaction rows, rejections, findings and the completion marker commit together. The worker discards the raw upload after success or failure. Download a rejection report to inspect line numbers and original fields. Quality is accepted rows divided by input rows; accepted includes exact duplicate rows. File-level failures have no row metrics.
+
+The dashboard shows monthly movements, category spend, top suppliers and prioritized findings. Date and currency filters scope financial totals. Risk rules report observed values, comparison baselines, evidence and a suggested human review. Transaction Explorer supports reference/merchant searches, 25-row pages, evidence filters and neutralized CSV exports. Rule details and trade-offs are in [DECISIONS.md](DECISIONS.md).
+
+## Demo and test
+
+The synthetic bank demo generates 14 rows at runtime. Expect 12 loaded, one duplicate, one rejected. INR revenue is 1,800.00, expenses are 2,765.00 and net cash flow is −965.00. USD net is 120.00. See [DEMO.md](DEMO.md).
+
+Install backend dependencies with `python -m pip install -r requirements.txt`. Run `python -m pytest -q` for the portable test suite. Set TEST_DATABASE_URL to a dedicated test database to exercise PostgreSQL. Build with `cd frontend && npm ci && npm run build`. With the stack running, install Playwright using `python -m pip install playwright && python -m playwright install chromium`, then run `python tests/browser_smoke.py`. LEDGER_URL defaults to http://127.0.0.1:8080. Actual verification is recorded in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+## Configuration and hosting
+
+See [.env.example](.env.example) and [deployment instructions](deploy/README.md). The persistent store is PostgreSQL. The Redis queue and result data stay inside the Compose network. Public demo workspaces expire after 24 hours. Only use synthetic financial data. Core processing requires no model credentials. Optional Gemini narrative enrichment is omitted in this release.
+
+Full-stack public URL: pending host deployment. The [earlier browser prototype](https://ledgerlens-khotsaprem.smoothcrumb5.chatgpt.site) processes files in the tab. The production Compose entry point is the React application in frontend/.
+
+## Engineering foundation
+
+Adapted Alemeno's SQLAlchemy session lifecycle, JSON-only Celery configuration, date normalization conventions and account-median anomaly approach. The original API exposed global job results, and its cleaning stage dropped duplicates before reporting. LedgerLens adds workspace authorization, source-aware database keys, durable job inputs, row receipts, currency-separated accounting, period-aware rules, risk evidence, six UI screens and a restricted deployment network. The original repository is unchanged. The earlier LedgerLens local runner and static demo remain available for compatibility.

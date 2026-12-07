@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 font-sans;
+  }
+  button,
+  select,
+  input,
+  a.btn {
+    @apply border border-slate-300 rounded-lg px-3 py-2 bg-white;
+  }
+  button:hover,
+  a.btn:hover {
+    @apply bg-teal-50;
+  }
+  button:disabled {
+    @apply opacity-50;
+  }
+  button.primary {
+    @apply bg-teal-800 text-white;
+  }
+  label {
+    @apply flex flex-col gap-1 text-sm font-medium;
+  }
+  h1 {
+    @apply font-serif text-4xl md:text-5xl mb-4;
+  }
+  h2 {
+    @apply text-lg font-semibold mb-3;
+  }
+  p {
+    @apply my-2;
+  }
+  th,
+  td {
+    @apply p-2 text-left border-b align-top;
+  }
+  th {
+    @apply text-sm text-slate-600;
+  }
+  section {
+    @apply bg-white border border-slate-200 rounded-xl p-5 mb-4;
+  }
+  a {
+    @apply text-teal-800 underline;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    @apply outline-2 outline-offset-2 outline-teal-700;
+  }
+}

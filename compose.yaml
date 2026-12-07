@@ -1,0 +1,82 @@
+name: ledgerlens
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+x-app: &app
+  <<: *common
+  build: .
+  environment:
+    DATABASE_URL: postgresql+psycopg2://ledger:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db/ledger
+    BROKER_URL: redis://redis:6379/0
+    COOKIE_SECURE: ${COOKIE_SECURE:-1}
+    MAX_BYTES: ${MAX_BYTES:-5242880}
+    MAX_ROWS: ${MAX_ROWS:-50000}
+    CONCENTRATION_PERCENT: ${CONCENTRATION_PERCENT:-60}
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+services:
+  db:
+    <<: *common
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_DB: ledger
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U ledger -d ledger]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    <<: *common
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, "yes", --maxmemory, 96mb, --maxmemory-policy, noeviction]
+    volumes: [broker:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  init:
+    <<: *app
+    restart: "no"
+    command: [python, -m, service.initdb]
+  api:
+    <<: *app
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+  worker:
+    <<: *app
+    depends_on:
+      init: {condition: service_completed_successfully}
+    command: [celery, -A, "service.tasks:celery_app", worker, --concurrency=1, --beat, --schedule=/tmp/ledger-beat, --loglevel=WARNING]
+    healthcheck:
+      test: [CMD-SHELL, 'celery -A service.tasks:celery_app inspect ping --timeout=5 | grep -q pong']
+      interval: 60s
+      timeout: 12s
+      retries: 3
+  web:
+    <<: *common
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports: ["${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/api/health]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+volumes:
+  pgdata:
+  broker:

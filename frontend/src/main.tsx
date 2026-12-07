@@ -1,0 +1,611 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import "./style.css";
+type Row = Record<string, string>;
+type Finding = {
+  rule: string;
+  severity: string;
+  observed: string;
+  baseline: string;
+  reason: string;
+  action: string;
+  refs: string[];
+  currency: string;
+};
+type Summary = {
+  income: string;
+  expenses: string;
+  net: string;
+  volume: number;
+  findings: Finding[];
+  trends: Row[];
+  categories: Row[];
+  merchants: Row[];
+};
+type Job = {
+  id: string;
+  source: string;
+  stage: string;
+  created: string;
+  error?: string;
+  metrics: Record<string, number>;
+  stages: { stage: string; at: string }[];
+};
+const screens = [
+  "Executive Dashboard",
+  "Data Ingestion Studio",
+  "Pipeline Monitor",
+  "Data Quality Centre",
+  "Risk and Intelligence Centre",
+  "Transaction Explorer",
+];
+const cash = (s: string) =>
+  Number(s).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const r = await fetch("/api/" + url, options);
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    throw Error(
+      typeof e.detail === "string"
+        ? e.detail
+        : "Request failed (" + r.status + ")",
+    );
+  }
+  return r.json();
+}
+function Table({ rows, columns }: { rows: Row[]; columns: string[] }) {
+  return rows.length ? (
+    <div className="overflow-auto">
+      <table className="w-full">
+        <thead>
+          <tr>
+            {columns.map((k) => (
+              <th key={k}>{k}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={r.id ?? i}>
+              {columns.map((k) => (
+                <td key={k}>{r[k] ?? "Unavailable"}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <p>No matching records.</p>
+  );
+}
+function App() {
+  const [screen, show] = useState(0),
+    [jobs, setJobs] = useState<Job[]>([]),
+    [currency, C] = useState("INR"),
+    [currencies, CS] = useState<string[]>([]);
+  const [start, S] = useState(""),
+    [end, E] = useState(""),
+    [summary, A] = useState<Summary>(),
+    [search, Q] = useState(""),
+    [page, P] = useState(1),
+    [ref, R] = useState("");
+  const [rows, T] = useState<{ total: number; rows: Row[] }>({
+      total: 0,
+      rows: [],
+    }),
+    [source, U] = useState("bank"),
+    [severity, V] = useState("all");
+  const [busy, B] = useState(false),
+    [error, err] = useState(""),
+    [notice, N] = useState(""),
+    [revision, refresh] = useState(0),
+    [ready, init] = useState(false);
+  const [file, F] = useState<File | null>(null),
+    [timedOut, timeout] = useState(false),
+    [resetting, confirmReset] = useState(false);
+  const bump = () => refresh((n) => n + 1);
+  const query = new URLSearchParams({
+    currency,
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+  }).toString();
+  const txQuery =
+    query +
+    "&" +
+    new URLSearchParams({ q: search, page: String(page), ref_id: ref });
+  useEffect(() => {
+    api("session")
+      .then(() => init(true))
+      .catch((e) => err(e.message));
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    Promise.all([api<Job[]>("jobs"), api<string[]>("currencies")])
+      .then(([j, c]) => {
+        if (live) {
+          setJobs(j);
+          CS(c);
+          if (c.length && !c.includes(currency)) C(c[0]);
+        }
+      })
+      .catch((e) => live && err(e.message));
+    return () => {
+      live = false;
+    };
+  }, [ready, revision, currency]);
+  const pending = jobs.some((j) => !["completed", "failed"].includes(j.stage));
+  useEffect(() => {
+    if (!pending || timedOut) return;
+    const poll = setInterval(bump, 1500);
+    const limit = setTimeout(() => timeout(true), 120000);
+    return () => {
+      clearInterval(poll);
+      clearTimeout(limit);
+    };
+  }, [pending, timedOut]);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    A(undefined);
+    api<Summary>("analytics?" + query)
+      .then((a) => {
+        if (live) A(a);
+      })
+      .catch((e) => live && err(e.message));
+    return () => {
+      live = false;
+    };
+  }, [ready, query, revision]);
+  useEffect(() => {
+    if (!ready || screen !== 5) return;
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        api<typeof rows>("transactions?" + txQuery)
+          .then((r) => live && T(r))
+          .catch((e) => live && err(e.message)),
+      150,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [ready, screen, txQuery, revision]);
+  async function submit(demo: boolean) {
+    if (!demo && !file) return;
+    B(true);
+    err("");
+    try {
+      const result = await api<Job & { replay?: boolean }>(
+        demo ? "demo" : "import/" + source,
+        demo
+          ? { method: "POST" }
+          : {
+              method: "POST",
+              headers: { "Content-Type": "text/csv" },
+              body: file,
+            },
+      );
+      N(
+        result.replay
+          ? "This file already has an import receipt."
+          : demo
+            ? "Synthetic demo queued."
+            : "File queued.",
+      );
+      timeout(false);
+      show(2);
+      bump();
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      B(false);
+    }
+  }
+  async function reset() {
+    B(true);
+    try {
+      await api("reset", { method: "POST" });
+      await api("session");
+      setJobs([]);
+      T({ total: 0, rows: [] });
+      A(undefined);
+      C("INR");
+      S("");
+      E("");
+      Q("");
+      P(1);
+      R("");
+      F(null);
+      N("Workspace cleared.");
+      confirmReset(false);
+      show(0);
+      bump();
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      B(false);
+    }
+  }
+  function inspect(id: string) {
+    R(id);
+    Q("");
+    P(1);
+    S("");
+    E("");
+    show(5);
+  }
+  const metrics = (k: string) =>
+    jobs.reduce((sum, j) => sum + (j.metrics[k] || 0), 0);
+  const findings = summary?.findings ?? [];
+  function finding(f: Finding, i: number) {
+    return (
+      <section key={i}>
+        <small className="font-semibold text-teal-800">
+          {f.severity.toUpperCase()} · {f.rule}
+        </small>
+        <h2>{f.reason}</h2>
+        <p>
+          Observed {f.observed} · Baseline {f.baseline} · {f.currency}
+        </p>
+        <p>{f.action}</p>
+        {f.refs.map((id, i) => (
+          <button key={id} onClick={() => inspect(id)}>
+            Inspect transaction {i + 1}
+          </button>
+        ))}
+      </section>
+    );
+  }
+  return (
+    <>
+      <header className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <b className="text-2xl">LedgerLens</b>
+        <button
+          className="primary"
+          disabled={busy || !ready}
+          onClick={() => submit(true)}
+        >
+          Explore Demo
+        </button>
+      </header>
+      <div className="max-w-7xl mx-auto grid md:grid-cols-[220px_1fr] gap-6 p-4 md:p-7">
+        <aside>
+          <nav
+            aria-label="Workspace"
+            className="flex md:flex-col flex-wrap gap-2"
+          >
+            {screens.map((s, i) => (
+              <button
+                key={s}
+                aria-current={screen === i ? "page" : undefined}
+                className={screen === i ? "primary text-left" : "text-left"}
+                onClick={() => {
+                  show(i);
+                  err("");
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </nav>
+          <p className="text-sm text-slate-600 mt-5">
+            Public demo workspace. Use synthetic files only. Data expires after
+            24 hours.
+          </p>
+          <button onClick={() => confirmReset(true)}>Reset workspace</button>
+          {resetting && (
+            <section>
+              <p>Delete this workspace and its imports?</p>
+              <button disabled={busy} onClick={reset}>
+                Delete my workspace
+              </button>
+              <button onClick={() => confirmReset(false)}>Cancel</button>
+            </section>
+          )}
+        </aside>
+        <main className="min-w-0">
+          <h1>{screens[screen]}</h1>
+          {error && (
+            <p role="alert" className="text-red-800">
+              {error}
+            </p>
+          )}
+          {notice && <p role="status">{notice}</p>}
+          {[0, 4, 5].includes(screen) && (
+            <section className="flex gap-3 flex-wrap">
+              <label>
+                Currency
+                <select
+                  value={currency}
+                  onChange={(e) => {
+                    C(e.target.value);
+                    P(1);
+                  }}
+                >
+                  {(currencies.length ? currencies : [currency]).map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                From
+                <input
+                  type="date"
+                  value={start}
+                  max={end || undefined}
+                  onChange={(e) => {
+                    S(e.target.value);
+                    P(1);
+                  }}
+                />
+              </label>
+              <label>
+                Through
+                <input
+                  type="date"
+                  value={end}
+                  min={start || undefined}
+                  onChange={(e) => {
+                    E(e.target.value);
+                    P(1);
+                  }}
+                />
+              </label>
+            </section>
+          )}
+          {screen === 0 &&
+            (summary ? (
+              <>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  {[
+                    ["Net cash flow", summary.net],
+                    ["Revenue", summary.income],
+                    ["Expenses", summary.expenses],
+                  ].map(([k, v]) => (
+                    <section key={k}>
+                      <p>{k}</p>
+                      <strong className="text-2xl">
+                        {currency} {cash(v)}
+                      </strong>
+                    </section>
+                  ))}
+                </div>
+                <section>
+                  <h2>Monthly cash flow</h2>
+                  {summary.trends.length ? (
+                    <>
+                      <ResponsiveContainer width="100%" height={240}>
+                        <BarChart
+                          data={summary.trends.map((t) => ({
+                            ...t,
+                            credit: Number(t.credit),
+                            debit: Number(t.debit),
+                          }))}
+                        >
+                          <XAxis dataKey="month" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="credit" name="Revenue" fill="#157765" />
+                          <Bar dataKey="debit" name="Expenses" fill="#ba6841" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                      <Table
+                        rows={summary.trends}
+                        columns={["month", "expense_change"]}
+                      />
+                    </>
+                  ) : (
+                    <p>
+                      Explore the synthetic demo or upload a CSV to see cash
+                      flow.
+                    </p>
+                  )}
+                </section>
+                <section>
+                  <h2>Top suppliers by spend</h2>
+                  <Table
+                    rows={summary.merchants.slice(0, 10)}
+                    columns={["name", "value"]}
+                  />
+                </section>
+                <section>
+                  <h2>Expenses by category</h2>
+                  <Table
+                    rows={summary.categories}
+                    columns={["name", "value"]}
+                  />
+                </section>
+                <h2>
+                  {summary.volume} transactions · {findings.length} findings
+                </h2>
+                {findings.slice(0, 3).map(finding)}
+              </>
+            ) : (
+              <p>Loading summary…</p>
+            ))}
+          {screen === 1 && (
+            <section>
+              <h2>Import a UTF-8 CSV</h2>
+              <div className="grid gap-4">
+                <label>
+                  Source
+                  <select
+                    aria-label="Source"
+                    value={source}
+                    onChange={(e) => U(e.target.value)}
+                  >
+                    {["bank", "sales", "expenses"].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <a href={"/api/templates/" + source}>
+                  Download {source} template
+                </a>
+                <label>
+                  CSV file
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={(e) => F(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={!ready || busy || !file}
+                  onClick={() => submit(false)}
+                >
+                  Import file
+                </button>
+              </div>
+            </section>
+          )}
+          {screen === 2 && (
+            <>
+              {timedOut && (
+                <button
+                  onClick={() => {
+                    timeout(false);
+                    bump();
+                  }}
+                >
+                  Resume status checks
+                </button>
+              )}
+              {!jobs.length && <p>No imports yet.</p>}
+              {jobs.map((j) => (
+                <section key={j.id}>
+                  <h2>
+                    {j.source} · {j.stage}
+                  </h2>
+                  <p>
+                    {j.created.replace("T", " ")} UTC · {j.id.slice(0, 8)}
+                  </p>
+                  <p>{j.stages.map((s) => s.stage).join(" → ")}</p>
+                  {j.error && <p role="alert">{j.error}</p>}
+                  <p>
+                    {Object.entries(j.metrics)
+                      .map(([k, v]) => k + " " + v)
+                      .join(" · ")}
+                  </p>
+                </section>
+              ))}
+            </>
+          )}
+          {screen === 3 && (
+            <section>
+              <h2>Import quality</h2>
+              <p>
+                Accepted / input rows ·{" "}
+                {metrics("input")
+                  ? ((100 * metrics("accepted")) / metrics("input")).toFixed(
+                      1,
+                    ) + "%"
+                  : "Unavailable"}
+              </p>
+              <p>
+                {metrics("loaded")} loaded · {metrics("duplicates")} duplicates
+                · {metrics("rejected")} rejected
+              </p>
+              {jobs
+                .filter((j) => j.metrics.rejected > 0)
+                .map((j) => (
+                  <p key={j.id}>
+                    <a href={"/api/rejections/" + j.id}>
+                      Download {j.source} rejection report ({j.metrics.rejected}{" "}
+                      rows) · {j.id.slice(0, 8)}
+                    </a>
+                  </p>
+                ))}
+            </section>
+          )}
+          {screen === 4 && (
+            <>
+              <label>
+                Severity
+                <select value={severity} onChange={(e) => V(e.target.value)}>
+                  {["all", "high", "medium"].map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              {findings
+                .filter((f) => severity === "all" || f.severity === severity)
+                .map(finding)}
+              {!findings.some(
+                (f) => severity === "all" || f.severity === severity,
+              ) && <p>No matching findings.</p>}
+            </>
+          )}
+          {screen === 5 && (
+            <section>
+              <label>
+                Merchant or reference
+                <input
+                  value={search}
+                  onChange={(e) => {
+                    Q(e.target.value);
+                    P(1);
+                  }}
+                />
+              </label>
+              {ref && (
+                <button onClick={() => R("")}>Clear evidence filter</button>
+              )}
+              <p>
+                <a href={"/api/transactions?" + txQuery + "&export=true"}>
+                  Export filtered CSV
+                </a>
+              </p>
+              <Table
+                rows={rows.rows}
+                columns={[
+                  "day",
+                  "ref",
+                  "merchant",
+                  "amount",
+                  "currency",
+                  "direction",
+                  "category",
+                  "status",
+                  "source",
+                ]}
+              />
+              <div className="flex items-center gap-3 mt-3">
+                <button disabled={page <= 1} onClick={() => P(page - 1)}>
+                  Previous
+                </button>
+                <span>
+                  Page {page} · {rows.total} records
+                </span>
+                <button
+                  disabled={page * 25 >= rows.total}
+                  onClick={() => P(page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
