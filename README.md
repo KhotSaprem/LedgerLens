@@ -2,7 +2,7 @@
 
 **Chosen vertical — Industries** · Hack2skill Build Smarter Ecosystems
 
-**Live application link:** [Open LedgerLens](https://ledgerlensprime.duckdns.org). Select **Explore Demo** to create a synthetic workspace. The public homepage and API health check responded during submission verification. The mapping, simulation and print extensions described below require the operator to update the live host to this revision.
+**Live application link:** [Open LedgerLens](https://ledgerlensprime.duckdns.org). (https://ledgerlensprime.duckdns.org) Select **Explore Demo** to create a synthetic workspace. The public homepage and API health check responded during submission verification. The mapping, simulation and print extensions described below require the operator to update the live host to this revision.
 
 ## Problem identified
 
