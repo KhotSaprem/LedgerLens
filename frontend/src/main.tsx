@@ -91,6 +91,21 @@ function Table({ rows, columns }: { rows: Row[]; columns: string[] }) {
     <p>No matching records.</p>
   );
 }
+function Reconciliation({query}:{query:string}){
+ const [result,R]=useState<{counts:Record<string,number>,examples:Row[]}>(),[error,E]=useState("");
+ useEffect(()=>{let active=true;api<{counts:Record<string,number>,examples:Row[]}>("reconciliation?"+query).then(r=>active&&R(r)).catch(e=>active&&E(e.message));return()=>{active=false}},[query]);
+ return <section><h2>Cross-source reconciliation</h2><p>Successful records within the selected period and currency. Matches require a unique counterpart in both directions.</p>{error||(!result?"Loading…":<><p>{Object.entries(result.counts).map(([s,n])=>s+" "+n).join(" · ")||"No records to reconcile."}</p><Table rows={result.examples} columns={["status","source","reference","amount","candidates"]}/></>)}</section>
+}
+function Ask({query,index}:{query:string,index?:number}){
+  const [question,Q]=useState("What are my biggest financial risks?"),[consent,C]=useState(false),[answer,A]=useState(""),[busy,B]=useState(false);
+  const finding=index!==undefined;
+  async function ask(){
+    B(true);
+    try{const r=await api<{summary:string,source:string}>("copilot?"+query,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:finding?"Explain this finding, impact, verification and next steps.":question,finding:index,consent})});A(r.source+" · "+r.summary)}
+    catch(e){A((e as Error).message)}finally{B(false)}
+  }
+  return <details><summary>{finding?"Explain with AI":"Ask LedgerLens"}</summary>{!finding&&<><div>{["What are my biggest risks?","Which supplier should I investigate?","Are there duplicate payments?"].map(q=><button key={q} onClick={()=>Q(q)}>{q}</button>)}</div><label>Question<input maxLength={400} value={question} onChange={e=>Q(e.target.value)}/></label></>}<label><span><input type="checkbox" checked={consent} onChange={e=>C(e.target.checked)}/> Allow Gemini to receive my question, selected totals and finding evidence, including supplier names and transaction references.</span></label><button disabled={busy||!question.trim()} onClick={ask}>{busy?"Working…":"Get explanation"}</button><p role="status">{answer}</p></details>
+}
 function Narrative({ query }: { query: string }) {
   const [message, setMessage] = useState(""),
     [pending, setPending] = useState(false);
@@ -101,7 +116,7 @@ function Narrative({ query }: { query: string }) {
         "narrative?" + query,
         { method: "POST" },
       );
-      setMessage(data.source + " · " + data.summary);
+      setMessage(data.source + " Â· " + data.summary);
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -111,9 +126,9 @@ function Narrative({ query }: { query: string }) {
   return (
     <section>
       <h2>Optional narrative</h2>
-      <p>Send only this view’s revenue, expenses, net and volume to Gemini.</p>
+      <p>Send only this viewâ€™s revenue, expenses, net and volume to Gemini.</p>
       <button disabled={pending} onClick={generate}>
-        {pending ? "Generating…" : "Send totals and summarize"}
+        {pending ? "Generatingâ€¦" : "Send totals and summarize"}
       </button>
       <p role="status">{message}</p>
     </section>
@@ -319,13 +334,13 @@ function App() {
     return (
       <section key={i}>
         <small className="font-semibold text-teal-800">
-          {f.severity.toUpperCase()} · {f.rule}
+          {f.severity.toUpperCase()} Â· {f.rule}
         </small>
         <h2>{f.reason}</h2>
         <p>
-          Observed {f.observed} · Baseline {f.baseline} · {f.currency}
+          Observed {f.observed} Â· Baseline {f.baseline} Â· {f.currency}
         </p>
-        <p>{f.action}</p>
+        <p>{f.action}</p><Ask key={query+JSON.stringify(f)} query={query} index={findings.indexOf(f)}/>
         {f.refs.map((id, i) => (
           <button key={id} onClick={() => inspect(id)}>
             Inspect transaction {i + 1}
@@ -449,7 +464,7 @@ function App() {
                   ))}
                 </div>
                 <section>
-                  <h2>Monthly cash flow</h2>
+                  <Ask key={query+revision} query={query}/><h2>Monthly cash flow</h2>
                   {summary.trends.length ? (
                     <>
                       <ResponsiveContainer width="100%" height={240}>
@@ -495,15 +510,15 @@ function App() {
                   />
                 </section>
                 <h2>
-                  {summary.volume} transactions · {findings.length} findings
+                  {summary.volume} transactions Â· {findings.length} findings
                 </h2>
-                {findings.slice(0, 3).map(finding)}
+                <Reconciliation key={query+revision} query={query}/>{findings.slice(0, 3).map(finding)}
                 {narrativeEnabled && (
                   <Narrative key={query + revision} query={query} />
                 )}
               </>
             ) : (
-              <p>Loading summary…</p>
+              <p>Loading summaryâ€¦</p>
             ))}
           {screen === 1 && (
             <section>
@@ -534,7 +549,7 @@ function App() {
                 </label>
                 {file && (
                   <details open>
-                    <summary>File preview · {file.name}</summary>
+                    <summary>File preview Â· {file.name}</summary>
                     <pre className="overflow-auto text-sm p-3 bg-slate-50">
                       {preview}
                     </pre>
@@ -566,17 +581,17 @@ function App() {
               {jobs.map((j) => (
                 <section key={j.id}>
                   <h2>
-                    {j.source} · {j.stage}
+                    {j.source} Â· {j.stage}
                   </h2>
                   <p>
-                    {j.created.replace("T", " ")} UTC · {j.id.slice(0, 8)}
+                    {j.created.replace("T", " ")} UTC Â· {j.id.slice(0, 8)}
                   </p>
-                  <p>{j.stages.map((s) => s.stage).join(" → ")}</p>
+                  <p>{j.stages.map((s) => s.stage).join(" â†’ ")}</p>
                   {j.error && <p role="alert">{j.error}</p>}
                   <p>
                     {Object.entries(j.metrics)
                       .map(([k, v]) => k + " " + v)
-                      .join(" · ")}
+                      .join(" Â· ")}
                   </p>
                 </section>
               ))}
@@ -589,7 +604,7 @@ function App() {
                 <Table rows={issues} columns={["reason", "records"]} />
               )}
               <p>
-                Accepted / input rows ·{" "}
+                Accepted / input rows Â·{" "}
                 {metrics("input")
                   ? ((100 * metrics("accepted")) / metrics("input")).toFixed(
                       1,
@@ -597,8 +612,8 @@ function App() {
                   : "Unavailable"}
               </p>
               <p>
-                {metrics("loaded")} loaded · {metrics("duplicates")} duplicates
-                · {metrics("rejected")} rejected
+                {metrics("loaded")} loaded Â· {metrics("duplicates")} duplicates
+                Â· {metrics("rejected")} rejected
               </p>
               {jobs
                 .filter((j) => j.metrics.rejected > 0)
@@ -606,7 +621,7 @@ function App() {
                   <p key={j.id}>
                     <a href={"/api/rejections/" + j.id}>
                       Download {j.source} rejection report ({j.metrics.rejected}{" "}
-                      rows) · {j.id.slice(0, 8)}
+                      rows) Â· {j.id.slice(0, 8)}
                     </a>
                   </p>
                 ))}
@@ -669,7 +684,7 @@ function App() {
                   Previous
                 </button>
                 <span>
-                  Page {page} · {rows.total} records
+                  Page {page} Â· {rows.total} records
                 </span>
                 <button
                   disabled={page * 25 >= rows.total}

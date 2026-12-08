@@ -17,3 +17,7 @@
 ## Deliberately omitted
 - Interactive arbitrary column mapping. Source aliases, a bounded local file preview and downloadable templates are implemented.
 - Enterprise authentication, migrations from Alemeno databases and real financial data support. Use fresh isolated volumes and synthetic data.
+
+## Incremental extension
+
+13 pytest cases passed on an isolated SQLite database and the production frontend build succeeded. Added the consent-based copilot, per-finding explanations and deterministic cross-source reconciliation. The synthetic demo now imports one bank, one sales and one expenses file. Gemini live generation remains unverified. Optional AI header mapping is deferred.

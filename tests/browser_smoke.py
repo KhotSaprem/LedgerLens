@@ -49,11 +49,11 @@ def main():
             }
         )
         page.get_by_role("button", name="Import file").click()
-        expect(page.get_by_role("heading", name="sales · completed")).to_be_visible(
+        expect(page.get_by_role("heading", name="sales · completed")).to_have_count(2,
             timeout=90000
         )
         page.reload()
-        expect(page.get_by_text("INR -844.50", exact=True)).to_be_visible()
+        expect(page.get_by_text("INR -965.00", exact=True)).to_be_visible()
         page.get_by_role("button", name="Reset workspace").click()
         page.get_by_role("button", name="Delete my workspace").click()
         expect(page.get_by_text("Workspace cleared.")).to_be_visible()

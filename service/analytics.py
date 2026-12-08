@@ -10,6 +10,8 @@ from .db import Transaction as T
 
 def analyze(db, ws, currency, start=None, end=None):
     q = db.query(T).filter_by(workspace=ws, currency=currency, status="success")
+    bank_present = q.filter(T.source=="bank").first() is not None
+    if bank_present: q=q.filter(T.source=="bank")
     if end:
         q = q.filter(T.day <= end)
     selected = q.filter(T.day >= start) if start else q

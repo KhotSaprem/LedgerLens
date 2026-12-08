@@ -191,3 +191,18 @@ def test_statuses_and_retries(client):
     )
     a = client.get("/api/analytics").json()
     assert a["volume"] == 2 and float(a["income"]) == 120.50
+
+def test_cross_source_demo_and_copilot(client):
+    assert client.post("/api/demo").status_code==202
+    result=client.get("/api/reconciliation").json()
+    assert result["counts"]["Matched"]==1
+    assert result["counts"]["Potential missing receipt"]==1
+    assert result["counts"]["Ambiguous"]==1
+    assert result["counts"]["Unmatched outgoing payment"]==7
+    assert float(client.get("/api/analytics").json()["net"])==-965
+    answer=client.post("/api/copilot",json={"question":"What is my exposure?","consent":False}).json()
+    assert answer["source"]=="rules" and "965" in answer["summary"]
+    with TestClient(app) as other:
+        other.get("/api/session")
+        assert other.get("/api/reconciliation").json()["examples"]==[]
+        assert "NOV-2" not in other.post("/api/copilot",json={"question":"Risks?"}).json()["summary"]

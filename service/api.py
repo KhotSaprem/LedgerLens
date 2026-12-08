@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
 
 from .analytics import analyze
+from .reconciliation import reconcile
 from . import narrative
 from .db import Base, engine, Session, Workspace, Transaction as T, Job, Rejection, now
 from .etl import SOURCES, TEMPLATES, MAX_BYTES, demo_data
@@ -162,7 +163,10 @@ async def upload(source: Source, request: Request):
 
 @app.post("/api/demo", status_code=202)
 def demo(request: Request):
-    return submit(request, "bank", demo_data())
+    bank=submit(request, "bank", demo_data())
+    submit(request,"sales",(TEMPLATES["sales"]+"\nNOV-SALE,operating,2025-11-10,Client North,300,INR,paid,Sales\nMISSING,operating,2025-11-12,Client South,210,INR,paid,Sales\n").encode())
+    submit(request,"expenses",(TEMPLATES["expenses"]+"\nINV-600,operating,2025-11-04,Paper Supply,600,INR,paid,Materials\n").encode())
+    return bank
 
 
 @app.post("/api/reset")
@@ -213,6 +217,24 @@ def analytics(
     with Session() as db:
         return analyze(db, scope(db, request), currency, start, end)
 
+
+from pydantic import BaseModel, Field
+
+class CopilotRequest(BaseModel):
+    question: str = Field(min_length=1,max_length=400)
+    consent: bool = False
+    finding: int | None = Field(default=None,ge=0)
+
+@app.post("/api/copilot")
+def copilot(request: Request, body: CopilotRequest, currency: Literal["INR","USD","GBP","EUR"]="INR", start:date=None,end:date=None):
+    if start and end and start>end: raise HTTPException(422,"Invalid date range")
+    with Session() as db:
+        return narrative.summarize(db,scope(db,request),currency,start,end,body.question,body.finding,body.consent)
+
+@app.get("/api/reconciliation")
+def reconciliation(request: Request,currency:str="INR",start:date=None,end:date=None):
+    if start and end and start>end: raise HTTPException(422,"Invalid date range")
+    with Session() as db: return reconcile(db,scope(db,request),currency,start,end)
 
 def safe_cell(value):
     s = str(value)
