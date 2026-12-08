@@ -116,7 +116,7 @@ function Narrative({ query }: { query: string }) {
         "narrative?" + query,
         { method: "POST" },
       );
-      setMessage(data.source + " Â· " + data.summary);
+      setMessage(data.source + " · " + data.summary);
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -126,9 +126,9 @@ function Narrative({ query }: { query: string }) {
   return (
     <section>
       <h2>Optional narrative</h2>
-      <p>Send only this viewâ€™s revenue, expenses, net and volume to Gemini.</p>
+      <p>Send only this view’s revenue, expenses, net and volume to Gemini.</p>
       <button disabled={pending} onClick={generate}>
-        {pending ? "Generatingâ€¦" : "Send totals and summarize"}
+        {pending ? "Generating…" : "Send totals and summarize"}
       </button>
       <p role="status">{message}</p>
     </section>
@@ -334,11 +334,11 @@ function App() {
     return (
       <section key={i}>
         <small className="font-semibold text-teal-800">
-          {f.severity.toUpperCase()} Â· {f.rule}
+          {f.severity.toUpperCase()} · {f.rule}
         </small>
         <h2>{f.reason}</h2>
         <p>
-          Observed {f.observed} Â· Baseline {f.baseline} Â· {f.currency}
+          Observed {f.observed} · Baseline {f.baseline} · {f.currency}
         </p>
         <p>{f.action}</p><Ask key={query+JSON.stringify(f)} query={query} index={findings.indexOf(f)}/>
         {f.refs.map((id, i) => (
@@ -510,7 +510,7 @@ function App() {
                   />
                 </section>
                 <h2>
-                  {summary.volume} transactions Â· {findings.length} findings
+                  {summary.volume} transactions · {findings.length} findings
                 </h2>
                 <Reconciliation key={query+revision} query={query}/>{findings.slice(0, 3).map(finding)}
                 {narrativeEnabled && (
@@ -518,7 +518,7 @@ function App() {
                 )}
               </>
             ) : (
-              <p>Loading summaryâ€¦</p>
+              <p>Loading summary…</p>
             ))}
           {screen === 1 && (
             <section>
@@ -549,7 +549,7 @@ function App() {
                 </label>
                 {file && (
                   <details open>
-                    <summary>File preview Â· {file.name}</summary>
+                    <summary>File preview · {file.name}</summary>
                     <pre className="overflow-auto text-sm p-3 bg-slate-50">
                       {preview}
                     </pre>
@@ -581,17 +581,17 @@ function App() {
               {jobs.map((j) => (
                 <section key={j.id}>
                   <h2>
-                    {j.source} Â· {j.stage}
+                    {j.source} · {j.stage}
                   </h2>
                   <p>
-                    {j.created.replace("T", " ")} UTC Â· {j.id.slice(0, 8)}
+                    {j.created.replace("T", " ")} UTC · {j.id.slice(0, 8)}
                   </p>
-                  <p>{j.stages.map((s) => s.stage).join(" â†’ ")}</p>
+                  <p>{j.stages.map((s) => s.stage).join(" → ")}</p>
                   {j.error && <p role="alert">{j.error}</p>}
                   <p>
                     {Object.entries(j.metrics)
                       .map(([k, v]) => k + " " + v)
-                      .join(" Â· ")}
+                      .join(" · ")}
                   </p>
                 </section>
               ))}
@@ -604,7 +604,7 @@ function App() {
                 <Table rows={issues} columns={["reason", "records"]} />
               )}
               <p>
-                Accepted / input rows Â·{" "}
+                Accepted / input rows ·{" "}
                 {metrics("input")
                   ? ((100 * metrics("accepted")) / metrics("input")).toFixed(
                       1,
@@ -612,8 +612,8 @@ function App() {
                   : "Unavailable"}
               </p>
               <p>
-                {metrics("loaded")} loaded Â· {metrics("duplicates")} duplicates
-                Â· {metrics("rejected")} rejected
+                {metrics("loaded")} loaded · {metrics("duplicates")} duplicates
+                · {metrics("rejected")} rejected
               </p>
               {jobs
                 .filter((j) => j.metrics.rejected > 0)
@@ -621,7 +621,7 @@ function App() {
                   <p key={j.id}>
                     <a href={"/api/rejections/" + j.id}>
                       Download {j.source} rejection report ({j.metrics.rejected}{" "}
-                      rows) Â· {j.id.slice(0, 8)}
+                      rows) · {j.id.slice(0, 8)}
                     </a>
                   </p>
                 ))}
@@ -684,7 +684,7 @@ function App() {
                   Previous
                 </button>
                 <span>
-                  Page {page} Â· {rows.total} records
+                  Page {page} · {rows.total} records
                 </span>
                 <button
                   disabled={page * 25 >= rows.total}
