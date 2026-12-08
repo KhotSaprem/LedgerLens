@@ -21,3 +21,8 @@
 ## Incremental extension
 
 13 pytest cases passed on an isolated SQLite database and the production frontend build succeeded. Added the consent-based copilot, per-finding explanations and deterministic cross-source reconciliation. The synthetic demo now imports one bank, one sales and one expenses file. Gemini live generation remains unverified. Optional AI header mapping is deferred.
+
+## Submission extensions
+- Intelligent CSV mapping, deterministic what-if projections with optional Gemini recommendations, and a printable dashboard report are implemented.
+- 14 backend tests passed; TypeScript/Vite production build and local six-screen Edge smoke test passed, including scenario arithmetic and PDF generation.
+- Public homepage HTTP 200 and API health OK on 8 December 2026. Live host update is operator-managed. External Gemini generation has not been verified with a live key.

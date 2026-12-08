@@ -236,6 +236,37 @@ def reconciliation(request: Request,currency:str="INR",start:date=None,end:date=
     if start and end and start>end: raise HTTPException(422,"Invalid date range")
     with Session() as db: return reconcile(db,scope(db,request),currency,start,end)
 
+from decimal import Decimal
+from .extensions import suggestions, scenario
+
+class MappingRequest(BaseModel):
+    headers: list[str] = Field(min_length=1,max_length=80)
+    consent: bool = False
+
+@app.post("/api/mapping")
+def mapping(body:MappingRequest,request:Request):
+    if any(len(h)>100 for h in body.headers): raise HTTPException(422,"Header exceeds 100 characters")
+    with Session() as db: return suggestions(body.headers,scope(db,request),body.consent)
+
+class ScenarioRequest(BaseModel):
+    revenue: Decimal = Field(ge=-100,le=500,decimal_places=2)
+    expenses: Decimal = Field(ge=-100,le=500,decimal_places=2)
+    consent: bool = False
+
+@app.post("/api/scenario")
+def simulate(body:ScenarioRequest,request:Request,currency:Literal["INR","USD","GBP","EUR"]="INR",start:date=None,end:date=None):
+    if start and end and start>end: raise HTTPException(422,"Invalid date range")
+    with Session() as db:
+        ws=scope(db,request)
+        data=analyze(db,ws,currency,start,end)
+        result=scenario(data,body.revenue,body.expenses)
+        fallback="Projected expenses exceed revenue. Review payment timing and collections." if Decimal(result["net"])<0 else "Projected revenue covers expenses. Check the assumptions against upcoming invoices."
+        advice={"source":"rules","summary":fallback}
+        if body.consent:
+            prompt=f"Suggest one short business action. This is hypothetical, not a forecast. Currency {currency}, baseline net {data['net']}, revenue change {body.revenue}%, expense change {body.expenses}%, projected totals {result}. Use only these figures."
+            advice=narrative.generate(ws,prompt,fallback)
+        return dict(result,baseline=data["net"],currency=currency,advice=advice)
+
 def safe_cell(value):
     s = str(value)
     return (

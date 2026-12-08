@@ -53,3 +53,11 @@
     @apply outline-2 outline-offset-2 outline-teal-700;
   }
 }
+.report-heading{display:none}
+@media print {
+  header,aside,nav,button,details,input,select,label,[role="status"]{display:none!important}
+  .report-heading{display:block}
+  body,main,section{background:white!important;color:black!important}
+  main{width:100%} main section{break-inside:avoid} .overflow-auto{overflow:visible}
+  #root>div{display:block!important} table{font-size:10pt}
+}

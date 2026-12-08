@@ -206,3 +206,26 @@ def test_cross_source_demo_and_copilot(client):
         other.get("/api/session")
         assert other.get("/api/reconciliation").json()["examples"]==[]
         assert "NOV-2" not in other.post("/api/copilot",json={"question":"Risks?"}).json()["summary"]
+
+def test_mapping_and_scenario(client, monkeypatch):
+    from service import narrative
+    prompts=[]
+    def suggest(workspace,prompt,fallback):
+        prompts.append(prompt)
+        return {"source":"Gemini","summary":'["amount"]'}
+    monkeypatch.setattr(narrative,"generate",suggest)
+    headers={"headers":["invoice_id","supplier","gross value"]}
+    assert client.post("/api/mapping",json=headers).json()["mapping"]==["txn_id","merchant",""]
+    assert not prompts
+    assert client.post("/api/mapping",json=dict(headers,consent=True)).json()["mapping"][-1]=="amount"
+    assert "gross value" in prompts[0]
+    upload(client,demo_data())
+    body={"revenue":10,"expenses":0}
+    result=client.post("/api/scenario",json=body).json()
+    assert result["net"]=="-785.00" and result["delta"]=="180.00"
+    assert result["advice"]["source"]=="rules"
+    assert client.post("/api/scenario",json=dict(body,revenue=-101)).status_code==422
+    assert float(client.get("/api/analytics").json()["net"])==-965
+    with TestClient(app) as other:
+        other.get("/api/session")
+        assert float(other.post("/api/scenario",json=body).json()["net"])==0

@@ -1,3 +1,4 @@
+import {Mapping, Simulator} from "./Extensions";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -162,6 +163,7 @@ function App() {
   const [file, F] = useState<File | null>(null),
     [timedOut, timeout] = useState(false),
     [resetting, confirmReset] = useState(false);
+  const [mapped,setMapped]=useState<Blob|null>(null);
   const bump = () => refresh((n) => n + 1);
   useEffect(() => {
     setPreview("");
@@ -275,7 +277,7 @@ function App() {
           : {
               method: "POST",
               headers: { "Content-Type": "text/csv" },
-              body: file,
+              body: mapped,
             },
       );
       N(
@@ -449,7 +451,7 @@ function App() {
           {screen === 0 &&
             (summary ? (
               <>
-                <div className="grid sm:grid-cols-3 gap-3">
+                <div className="report-heading"><h2>LedgerLens financial intelligence report</h2><p>{currency} · {start||"Earliest record"} to {end||"Latest record"}</p></div><div className="grid sm:grid-cols-3 gap-3">
                   {[
                     ["Net cash flow", summary.net],
                     ["Revenue", summary.income],
@@ -464,7 +466,7 @@ function App() {
                   ))}
                 </div>
                 <section>
-                  <Ask key={query+revision} query={query}/><h2>Monthly cash flow</h2>
+                  <Simulator key={"scenario"+query+revision} query={query}/><button onClick={()=>window.print()}>Print financial report</button><Ask key={query+revision} query={query}/><h2>Monthly cash flow</h2>
                   {summary.trends.length ? (
                     <>
                       <ResponsiveContainer width="100%" height={240}>
@@ -544,9 +546,10 @@ function App() {
                   <input
                     type="file"
                     accept=".csv,text/csv"
-                    onChange={(e) => F(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {setMapped(null);F(e.target.files?.[0] ?? null)}}
                   />
                 </label>
+                {file && <Mapping key={source+file.name+file.lastModified} source={source} file={file} ready={setMapped}/>}
                 {file && (
                   <details open>
                     <summary>File preview · {file.name}</summary>
@@ -557,7 +560,7 @@ function App() {
                 )}
                 <button
                   className="primary"
-                  disabled={!ready || busy || !file}
+                  disabled={!ready || busy || !file || !mapped}
                   onClick={() => submit(false)}
                 >
                   Import file
