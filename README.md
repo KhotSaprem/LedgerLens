@@ -2,7 +2,11 @@
 
 **Chosen vertical — Industries** · Hack2skill Build Smarter Ecosystems
 
-**Live application link:** [Open LedgerLens](https://ledgerlensprime.duckdns.org). (https://ledgerlensprime.duckdns.org) Select **Explore Demo** to create a synthetic workspace. The public homepage and API health check responded during submission verification. The mapping, simulation and print extensions described below require the operator to update the live host to this revision.
+LedgerLens helps a finance manager reconcile bank payments with sales and expense records. It shows which receipts are missing, which supplier payments need investigation, and how a change in revenue or expenses would affect cash flow.
+
+**Try the live application:** [Open LedgerLens](https://ledgerlensprime.duckdns.org) and select **Explore Demo**. No account, upload or Gemini key is required. The demo runs three synthetic files through the same asynchronous pipeline used for uploads.
+
+**One decision to reproduce:** Open **Executive Dashboard → Cross-source reconciliation** with INR selected. The sales reference NOV-SALE has one matching bank credit. Expense INV-600 has two plausible INR 600 bank debits one day apart. LedgerLens leaves the expense ambiguous. The finance manager can inspect NOV-1 and NOV-2, compare their invoice and bank references, and decide whether to contact the supplier. Counting the sales invoice as additional cash would overstate receipts.
 
 ## Problem identified
 
@@ -83,6 +87,8 @@ Open [the local dashboard](http://127.0.0.1:8080). On first run the script creat
 
 ## Testing evidence
 
+On 8 December 2026 the browser smoke test passed against the public HTTPS deployment in a fresh synthetic workspace. It completed the bank job, verified INR and USD totals, calculated a scenario, generated a PDF, inspected transaction evidence, downloaded both exports, uploaded a sales CSV, reloaded the dashboard and reset that workspace. This run did not call Gemini. [Reproducible browser checks](tests/browser_smoke.py)
+
 Fourteen pytest cases passed on the extension checkout. The TypeScript/Vite production build passed. The Edge smoke test ran against FastAPI, a Celery worker, Redis and PostgreSQL. It exercised the six screens, file import, filtered exports, scenario arithmetic, print layout and PDF generation. Provider-assisted mapping was tested with a controlled response. Live Gemini output was not verified.
 
 Run the tests using `python -m pip install -r requirements.txt` and `python -m pytest -q`. Build with `cd frontend && npm ci && npm run build`. With the stack running, install Playwright and Chromium and run `python tests/browser_smoke.py` from the repository root. [Full-stack CI](https://github.com/KhotSaprem/LedgerLens/actions/workflows/verify.yml)
@@ -97,3 +103,15 @@ Use synthetic data on the public deployment. Workspace cookies scope API reads, 
 - Account identifiers must be consistent across sources. Split settlements, spelling differences and incomplete bank coverage can require manual review. Reconciliation displays at most 100 example rows.
 - A scenario is a sensitivity calculation based on uploaded history. It does not predict future collections. The printable report uses the current dashboard filters.
 - The original Alemeno pipeline contributed SQLAlchemy session and Celery patterns, normalization conventions and the account-median approach. LedgerLens adds workspace isolation, source-aware reconciliation, evidence-backed analytics and the evaluator-facing application. [Engineering decisions](DECISIONS.md) · [Implementation status](IMPLEMENTATION_STATUS.md)
+
+
+## Source guide
+
+| Follow the workflow | Implementation |
+| --- | --- |
+| Serve the application and authorize workspace requests | [FastAPI routes](service/api.py), [database models](service/db.py), [Compose services](compose.yaml) |
+| Validate, normalize and load CSV records | [ETL and synthetic inputs](service/etl.py), [Celery jobs](service/tasks.py) |
+| Explain a discrepancy | [Candidate matching](service/reconciliation.py), [financial totals and risk rules](service/analytics.py) |
+| Review a mapping or model a financial change | [Mapping and decimal calculations](service/extensions.py), [optional provider and fallback](service/narrative.py) |
+| Inspect the six screens, print layout and added font assets | [Frontend README](frontend/README.md) |
+| Reproduce a failure or verify a release | [Backend tests](tests/test_service.py), [browser journey](tests/browser_smoke.py), [Linux Compose workflow](.github/workflows/verify.yml) |
