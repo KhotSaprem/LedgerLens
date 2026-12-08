@@ -2,6 +2,7 @@ import {Mapping, Simulator} from "./Extensions";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  CartesianGrid,
   BarChart,
   Bar,
   XAxis,
@@ -81,7 +82,7 @@ function Table({ rows, columns }: { rows: Row[]; columns: string[] }) {
           {rows.map((r, i) => (
             <tr key={r.id ?? i}>
               {columns.map((k) => (
-                <td key={k}>{r[k] ?? "Unavailable"}</td>
+                <td key={k} data-field={k} data-state={r[k]}>{r[k] ?? "Unavailable"}</td>
               ))}
             </tr>
           ))}
@@ -334,7 +335,7 @@ function App() {
   const findings = summary?.findings ?? [];
   function finding(f: Finding, i: number) {
     return (
-      <section key={i}>
+      <section key={i} className="finding" data-severity={f.severity}>
         <small className="font-semibold text-teal-800">
           {f.severity.toUpperCase()} · {f.rule}
         </small>
@@ -354,7 +355,7 @@ function App() {
   return (
     <>
       <header className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-        <b className="text-2xl">LedgerLens</b>
+        <div className="mast"><i aria-hidden="true"/><b>LEDGERLENS<span>.</span></b><small>Financial intelligence<br/>Industrial operations</small></div>
         <button
           className="primary"
           disabled={busy || !ready}
@@ -398,7 +399,7 @@ function App() {
             </section>
           )}
         </aside>
-        <main className="min-w-0">
+        <main className="min-w-0" data-screen={screen}><div className="folio">Workspace / <b>{String(screen+1).padStart(2,"0")}</b></div>
           <h1>{screens[screen]}</h1>
           {error && (
             <p role="alert" className="text-red-800">
@@ -451,13 +452,13 @@ function App() {
           {screen === 0 &&
             (summary ? (
               <>
-                <div className="report-heading"><h2>LedgerLens financial intelligence report</h2><p>{currency} · {start||"Earliest record"} to {end||"Latest record"}</p></div><div className="grid sm:grid-cols-3 gap-3">
+                <div className="report-heading"><h2>LedgerLens financial intelligence report</h2><p>{currency} · {start||"Earliest record"} to {end||"Latest record"}</p></div><div className="financial-strip">
                   {[
                     ["Net cash flow", summary.net],
                     ["Revenue", summary.income],
                     ["Expenses", summary.expenses],
                   ].map(([k, v]) => (
-                    <section key={k}>
+                    <section key={k} className="metric">
                       <p>{k}</p>
                       <strong className="text-2xl">
                         {currency} {cash(v)}
@@ -465,8 +466,8 @@ function App() {
                     </section>
                   ))}
                 </div>
-                <section>
-                  <Simulator key={"scenario"+query+revision} query={query}/><button onClick={()=>window.print()}>Print financial report</button><Ask key={query+revision} query={query}/><h2>Monthly cash flow</h2>
+                <div className="toolband">
+                  <Simulator key={"scenario"+query+revision} query={query}/><button onClick={()=>window.print()}>Print financial report</button><Ask key={query+revision} query={query}/></div><section className="chart-panel"><h2>Monthly cash flow</h2>
                   {summary.trends.length ? (
                     <>
                       <ResponsiveContainer width="100%" height={240}>
@@ -477,12 +478,12 @@ function App() {
                             debit: Number(t.debit),
                           }))}
                         >
-                          <XAxis dataKey="month" />
+                          <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 3"/><XAxis dataKey="month" tickLine={false}/>
                           <YAxis />
                           <Tooltip />
                           <Legend />
-                          <Bar dataKey="credit" name="Revenue" fill="#157765" />
-                          <Bar dataKey="debit" name="Expenses" fill="#ba6841" />
+                          <Bar dataKey="credit" name="Revenue" fill="var(--positive)" />
+                          <Bar dataKey="debit" name="Expenses" fill="var(--ink)" />
                         </BarChart>
                       </ResponsiveContainer>
                       <Table
@@ -589,7 +590,7 @@ function App() {
                   <p>
                     {j.created.replace("T", " ")} UTC · {j.id.slice(0, 8)}
                   </p>
-                  <p>{j.stages.map((s) => s.stage).join(" → ")}</p>
+                  <ol className="stages">{["queued","extracting","validating","transforming","enriching","loading","analysing",...(j.stage==="failed"?["failed"]:["completed"])].map(stage=><li key={stage} data-state={stage===j.stage?stage==="failed"?"failed":"current":j.stages.some(s=>s.stage===stage)?"done":"pending"}>{stage}</li>)}</ol>
                   {j.error && <p role="alert">{j.error}</p>}
                   <p>
                     {Object.entries(j.metrics)
